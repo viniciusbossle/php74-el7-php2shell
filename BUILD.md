@@ -1,11 +1,12 @@
 # Reproducing the build
 
-These packages are a straight rebuild of **Remi Collet's `php74` spec at release `7.4.33-31`** for
-Enterprise Linux 7. Nothing in the PHP source or in Remi's patches was changed. Only **two** small
-spec adjustments are needed, both because EL7's toolchain is older than what the current spec assumes
-(GCC 4.8.5 and ICU 73, versus the GCC/ICU on EL8/EL9).
+These packages are a straight rebuild of **Remi Collet's `php74` spec at release `7.4.33-34`** for
+Enterprise Linux 7. Nothing in the PHP source or in Remi's patches was changed. Only **four** small
+spec adjustments are needed, all because EL7's toolchain and package names are older than what the
+current spec assumes (GCC 4.8.5 with a C99 default, ICU 73, and `postgresql-devel`, versus the newer
+GCC/ICU and `libpq-devel` on EL8/EL9).
 
-If you rebuild from the published `src.rpm`, those two adjustments are already baked in, so a plain
+If you rebuild from the published `src.rpm`, those four adjustments are already baked in, so a plain
 rebuild reproduces the binaries. The notes below are for rebuilding from Remi's upstream spec yourself,
 and to document exactly what differs from it.
 
@@ -44,16 +45,18 @@ and to document exactly what differs from it.
   sha256sum php-7.4.33.tar.xz
   # expected: 924846abf93bc613815c55dd3f5809377813ac62a9ec4eb3778675b82a27b927
   ```
-- Remi's `php74` spec and patches at the `7.4.33-31` release, from
-  <https://git.remirepo.net/cgit/rpms/php/php74.git/> (the commit that adds
-  `php-7.4-cve-2026-109618.patch` and bumps the release to 31).
+- Remi's `php74` spec and patches at the `7.4.33-34` release. The simplest source is the signed
+  `php-7.4.33-34.remi.src.rpm` from <https://rpms.remirepo.net/SRPMS/> (`rpm2cpio … | cpio -idm` to
+  extract the spec and patches), which carries the cumulative `php-from-8.2.35-to-7.4.patch`,
+  `php-from-8.2.36-to-7.4.patch` and `php-from-8.2.37-to-7.4.patch` backports (the November `-32` and
+  December `-34` security releases, php2shell included).
 
 Put the tarball, the `.asc`, the spec's patches into `~/rpmbuild/SOURCES/` and the spec into
 `~/rpmbuild/SPECS/php74.spec`.
 
-## The two EL7 adjustments
+## The four EL7 adjustments
 
-Both are in `php74.spec`.
+All four are in `php74.spec`.
 
 ### 1. Allow ICU 73 for `intl`
 
@@ -90,8 +93,32 @@ Comment the patch application out in `%prep`:
 +#%patch -P11 -p1 -b .icu74   # EL7: ICU 73 keeps the original C++11, no icu74 adaptation
 ```
 
-No other patch is touched. The php2shell mitigation (Patch243,
-`php-7.4-cve-2026-109618.patch`) and every other patch apply unchanged.
+### 3. Use `postgresql-devel` instead of `libpq-devel`
+
+Since `-33` the spec builds PostgreSQL support against `libpq-devel`, which does not exist on EL7 — it
+was split out of `postgresql-devel` only in EL8+. EL7 ships the headers in `postgresql-devel`:
+
+```diff
+-BuildRequires: libpq-devel
++BuildRequires: postgresql-devel
+```
+
+### 4. Build in `-std=gnu99`
+
+GCC 4.8.5 defaults to `gnu89`, which rejects a C99-style declaration inside a `for` initializer
+(`'for' loop initial declarations are only allowed in C99 mode`). The December backport
+(`php-from-8.2.37-to-7.4.patch`, carrying the CVE-2026-128988 shell-escaping fix) adds such a loop in
+`ext/standard/exec.c`. PHP 7.4 is a C99 project, so add `-std=gnu99` to `CFLAGS` in `%build`; `gnu99`
+(not strict `c99`) keeps the GNU extensions and feature-test macros, so only the C standard moves from
+gnu89 to gnu99:
+
+```diff
+-CFLAGS=$(echo $RPM_OPT_FLAGS -fno-strict-aliasing -Wno-pointer-sign | sed 's/-mstackrealign//')
++CFLAGS=$(echo $RPM_OPT_FLAGS -fno-strict-aliasing -Wno-pointer-sign -std=gnu99 | sed 's/-mstackrealign//')
+```
+
+No patch is touched. The cumulative security backports (Patch243–245, the `php-from-8.2.3x-to-7.4`
+patches, which include the php2shell mitigation) and every other patch apply unchanged.
 
 ## Build
 
@@ -103,7 +130,7 @@ rpmbuild -ba ~/rpmbuild/SPECS/php74.spec --nocheck
 timeout on a loaded build host and is not needed to produce the packages. Drop it if you want to run
 the suite.
 
-Expected output: **35 binary RPMs + 1 `src.rpm`** at `7.4.33-31.el7`, under
+Expected output: **35 binary RPMs + 1 `src.rpm`** at `7.4.33-34.el7`, under
 `~/rpmbuild/RPMS/x86_64/` and `~/rpmbuild/SRPMS/`.
 
 ## Verifying against the published binaries
@@ -113,7 +140,7 @@ you can confirm the payload matches:
 
 ```bash
 # compare the file list and the installed-file digests
-rpm -qlvp your-build/php-common-7.4.33-31.el7.x86_64.rpm | sort
-rpm -qlvp published/php-common-7.4.33-31.el7.x86_64.rpm  | sort
+rpm -qlvp your-build/php-common-7.4.33-34.el7.x86_64.rpm | sort
+rpm -qlvp published/php-common-7.4.33-34.el7.x86_64.rpm  | sort
 # or diff the extracted trees
 ```

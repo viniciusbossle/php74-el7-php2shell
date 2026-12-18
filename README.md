@@ -31,15 +31,19 @@ breathing room while you plan a real upgrade.
 
 ## What's in here
 
-These RPMs rebuild Remi's **current** `php74` release (`7.4.33-31`) for EL7. Because the EL7 channel
-was frozen at `-15` in June 2024, this is **more than just the php2shell patch** — it also includes
-roughly two years of security backports that Remi applied to the branches he still builds but that were
-never compiled for the frozen EL7 `php74` channel. The changelog in the packages lists every CVE
-addressed between `-15` and `-31`.
+These RPMs rebuild Remi's **current** `php74` release (`7.4.33-34`, December 2026) for EL7. Because the
+EL7 channel was frozen at `-15` in June 2024, this is **far more than just the php2shell patch** — it
+carries roughly two and a half years of security backports that Remi applied to the branches he still
+builds but that were never compiled for the frozen EL7 `php74` channel, including the **November 2026**
+(`-32`) and **December 2026** (`-34`) PHP security releases. The changelog in the packages lists every
+CVE addressed between `-15` and `-34`.
 
-The php2shell fix itself is Remi's "Minimal mitigation" patch for CVE-2026-109618 / CVE-2026-109619,
-whose attack vector is PHP's `session.upload_progress` handling (CVSS v4 9.2). This README stays at the
-advisory level and does not describe how to exploit it.
+The php2shell fix (CVE-2026-109618 / CVE-2026-109619, `session.upload_progress`, CVSS v4 9.2) is
+included, now folded into Remi's cumulative 7.4 backports. The December `-34` release adds, among many
+others, two **mod_php** memory-safety fixes — CVE-2026-151113 (use-after-free during an internal
+redirect) and CVE-2026-150630 (memory corruption after an aborted included script) — which matter most
+if you run PHP as an Apache module. This README stays at the advisory level and does not describe how to
+exploit anything.
 
 **35 packages**, same split as Remi's `php74`: `php`, `php-cli`, `php-common`, `php-fpm`, `php-gd`,
 `php-intl`, `php-mbstring`, `php-mysqlnd`, `php-pdo`, `php-opcache`, `php-sodium`, `php-xml`, and the
@@ -130,9 +134,9 @@ sudo yum update ./php-*.rpm
 
 # or straight from the hosted tree (only the packages you already have installed):
 BASE=https://viniciusbossle.github.io/php74-el7-php2shell/repo/7/x86_64
-sudo yum update $BASE/php-common-7.4.33-31.el7.x86_64.rpm \
-                $BASE/php-cli-7.4.33-31.el7.x86_64.rpm \
-                $BASE/php-7.4.33-31.el7.x86_64.rpm
+sudo yum update $BASE/php-common-7.4.33-34.el7.x86_64.rpm \
+                $BASE/php-cli-7.4.33-34.el7.x86_64.rpm \
+                $BASE/php-7.4.33-34.el7.x86_64.rpm
                 # ... and the rest: rpm -qa 'php-*' tells you which
 ```
 
@@ -237,7 +241,7 @@ sudo systemctl restart httpd   # or php-fpm
 ## Reproducing the build
 
 Everything needed to rebuild these packages from Remi's spec is in [BUILD.md](./BUILD.md): the PHP
-source tarball and its checksum, Remi's `php74` spec at release `-31`, and the three small EL7-specific
+source tarball and its checksum, Remi's `php74` spec at release `-34`, and the four small EL7-specific
 spec changes required to build with the older toolchain (GCC 4.8 / ICU 73) that ships with EL7.
 
 ---
